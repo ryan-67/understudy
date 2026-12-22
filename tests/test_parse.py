@@ -15,7 +15,9 @@ class ParseTests(unittest.TestCase):
         self.assertEqual(infer_role("shell", "git status"), "inspect")
         self.assertEqual(infer_role("shell", "python -m digest send --dry-run"), "verify")
         self.assertEqual(infer_role("shell", "pytest"), "verify")
-        self.assertEqual(infer_role("shell", "python -m digest send"), "change")
+        self.assertEqual(infer_role("shell", "python -m digest send"), "verify")
+        self.assertEqual(infer_role("shell", "npm test"), "verify")
+        self.assertEqual(infer_role("shell", "python -m unittest"), "verify")
 
     def test_role_field_is_not_treated_as_event_type(self) -> None:
         session = load_session_from_payload(
@@ -55,6 +57,9 @@ class ParseTests(unittest.TestCase):
         instructions = " ".join(cue.instruction for cue in sheet.cues)
         self.assertIn("logs/digest.log", instructions)
         self.assertNotIn("Update `logs/digest.log`", markdown)
+        self.assertIn("Verify the fix with `python -m digest send`", instructions)
+        self.assertIn("sent 18 digest messages through relay.backup.examplecorp.com", sheet.proof)
+        self.assertIn("sent 18 digest messages through relay.backup.examplecorp.com", markdown)
 
     def test_jsonl_header_keeps_workspace(self) -> None:
         payload = json.loads(sample_path().read_text(encoding="utf-8"))

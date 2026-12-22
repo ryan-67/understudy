@@ -64,6 +64,13 @@ VERIFY_MARKERS = (
     "dry_run",
     "--check",
 )
+VERIFY_TOKENS = {
+    "pytest",
+    "unittest",
+    "test",
+    "tests",
+    "send",
+}
 
 
 def _command_tokens(command: str) -> list[str]:
@@ -87,7 +94,8 @@ def infer_role_from_command(command: str) -> ToolRole:
         return "inspect"
     if verb == "git" and len(tokens) > 1 and tokens[1] in GIT_INSPECT:
         return "inspect"
-    if verb in {"pytest"}:
+    bare = [token for token in tokens if not token.startswith("-")]
+    if any(token in VERIFY_TOKENS for token in bare):
         return "verify"
     return "change"
 
