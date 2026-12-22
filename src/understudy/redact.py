@@ -16,7 +16,8 @@ URL_CREDS_RE = re.compile(r"([a-z][a-z0-9+.\-]*://)([^/\s:@]+):([^/\s@]+)@")
 ASSIGN_RE = re.compile(
     r"\b([A-Z][A-Z0-9_]*(?:API[_-]?KEY|ACCESS[_-]?KEY|SECRET|TOKEN|PASSWORD|PASSWD|PWD|AUTH)[A-Z0-9_]*|"
     r"[a-z][a-z0-9_]*(?:api[_-]?key|access[_-]?key|secret|token|password|passwd|pwd)[a-z0-9_]*)"
-    r"(\s*[=:]\s*)([^\s'\"\\]+)"
+    r"(\s*[=:]\s*)"
+    r"(\"[^\"]+\"|'[^']+'|[^\s'\"\\]+)"
 )
 # Provider-shaped tokens. Tests construct these at runtime so fixtures stay inert.
 GITHUB_RE = re.compile(r"\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{20,}\b")
@@ -143,10 +144,25 @@ def redact_session(session: Session) -> tuple[Session, RedactionReport]:
 def leftover_secret_like(text: str) -> list[str]:
     """Return snippets that still look private after redaction. Used by tests and demo."""
     hits: list[str] = []
-    for pattern in (EMAIL_RE, UNIX_HOME_RE, WIN_HOME_RE, JWT_RE, GITHUB_RE, AWS_RE, SLACK_RE, SK_RE, DEMO_TOKEN_RE):
+    for pattern in (
+        EMAIL_RE,
+        UNIX_HOME_RE,
+        WIN_HOME_RE,
+        JWT_RE,
+        GITHUB_RE,
+        GITHUB_PAT_RE,
+        AWS_RE,
+        SLACK_RE,
+        SK_RE,
+        DEMO_TOKEN_RE,
+    ):
         hits.extend(pattern.findall(text))
+    for match in URL_CREDS_RE.finditer(text):
+        user, password = match.group(2), match.group(3)
+        if user != "[redacted-user]" or password != "[redacted-secret]":
+            hits.append(match.group(0))
     for match in ASSIGN_RE.finditer(text):
-        value = match.group(3)
+        value = match.group(3).strip("\"'")
         if value not in {"[redacted-secret]", "[redacted-token]"}:
             hits.append(match.group(0))
     return hits

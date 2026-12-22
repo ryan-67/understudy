@@ -41,6 +41,28 @@ class RedactTests(unittest.TestCase):
         self.assertNotIn(r"C:\Users\mira", cleaned)
         self.assertGreaterEqual(report.paths, 1)
 
+    def test_strips_quoted_secret_assignments(self) -> None:
+        raw = "DIGEST_TOKEN=\"quoted-secret-value\" SMTP_PASSWORD='single-quoted-secret'"
+        cleaned, report = redact_text(raw)
+        self.assertNotIn("quoted-secret-value", cleaned)
+        self.assertNotIn("single-quoted-secret", cleaned)
+        self.assertIn("DIGEST_TOKEN=[redacted-secret]", cleaned)
+        self.assertIn("SMTP_PASSWORD=[redacted-secret]", cleaned)
+        self.assertGreaterEqual(report.secrets, 2)
+        self.assertEqual(leftover_secret_like(cleaned), [])
+        self.assertTrue(leftover_secret_like(raw))
+
+    def test_leftover_detects_github_pat_and_url_credentials(self) -> None:
+        github_pat = "github_pat_" + ("C" * 22)
+        url = "postgres://digest:s3cretPass@localhost/digest"
+        hits = leftover_secret_like(f"token {github_pat} and {url}")
+        self.assertTrue(any(github_pat in hit for hit in hits))
+        self.assertTrue(any("s3cretPass" in hit for hit in hits))
+        cleaned, _ = redact_text(f"token {github_pat} and {url}")
+        self.assertNotIn(github_pat, cleaned)
+        self.assertNotIn("s3cretPass", cleaned)
+        self.assertEqual(leftover_secret_like(cleaned), [])
+
 
 if __name__ == "__main__":
     unittest.main()
