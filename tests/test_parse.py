@@ -19,6 +19,15 @@ class ParseTests(unittest.TestCase):
         self.assertEqual(infer_role("shell", "npm test"), "verify")
         self.assertEqual(infer_role("shell", "python -m unittest"), "verify")
 
+    def test_mutating_commands_are_never_inspect_or_verify(self) -> None:
+        self.assertEqual(infer_role("shell", "rm -rf tests"), "change")
+        self.assertEqual(infer_role("shell", "cat a > b"), "change")
+        self.assertEqual(infer_role("cat", "cat a > b"), "change")
+        self.assertEqual(infer_role("shell", "find . -delete"), "change")
+        self.assertEqual(infer_role("shell", "mv tests dest"), "change")
+        self.assertEqual(infer_role("shell", "cp config.yml backup.yml"), "change")
+        self.assertEqual(infer_role("shell", "echo ok >> logs/digest.log"), "change")
+
     def test_role_field_is_not_treated_as_event_type(self) -> None:
         session = load_session_from_payload(
             {

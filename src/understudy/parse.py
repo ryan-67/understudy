@@ -64,13 +64,21 @@ VERIFY_MARKERS = (
     "dry_run",
     "--check",
 )
-VERIFY_TOKENS = {
-    "pytest",
-    "unittest",
-    "test",
-    "tests",
-    "send",
+MUTATING_VERBS = {
+    "rm",
+    "mv",
+    "cp",
+    "install",
+    "chmod",
+    "chown",
+    "mkdir",
+    "touch",
+    "tee",
+    "dd",
+    "ln",
 }
+MUTATING_FLAGS = {"-delete", "-exec", "-execdir", "-ok"}
+TEST_RUNNERS = {"npm", "yarn", "pnpm", "bun", "cargo", "go", "make", "pytest"}
 
 
 def _command_tokens(command: str) -> list[str]:
@@ -82,20 +90,44 @@ def _command_tokens(command: str) -> list[str]:
     return tokens
 
 
+def _is_mutating_command(command: str, tokens: list[str]) -> bool:
+    if ">" in command:
+        return True
+    if any(token in MUTATING_FLAGS or token.startswith("-delete") for token in tokens):
+        return True
+    verbs = {token for token in tokens if not token.startswith("-")}
+    return bool(verbs & MUTATING_VERBS)
+
+
+def _is_verify_command(tokens: list[str], lowered: str) -> bool:
+    if any(marker in lowered for marker in VERIFY_MARKERS):
+        return True
+    bare = [token for token in tokens if not token.startswith("-")]
+    if not bare:
+        return False
+    if bare[0] in TEST_RUNNERS and any(token in {"test", "tests"} for token in bare[1:] or bare[:1]):
+        return True
+    if bare[0] in {"pytest"}:
+        return True
+    # Treat send as verification only when it is the invoked action, not a path.
+    if "send" in bare and bare[0] in {"python", "python3", "node", "digest"}:
+        return True
+    return False
+
+
 def infer_role_from_command(command: str) -> ToolRole:
     lowered = command.lower()
-    if any(marker in lowered for marker in VERIFY_MARKERS):
-        return "verify"
     tokens = _command_tokens(lowered)
     if not tokens:
         return "other"
+    if _is_mutating_command(lowered, tokens):
+        return "change"
     verb = tokens[0]
     if verb in INSPECT_VERBS:
         return "inspect"
     if verb == "git" and len(tokens) > 1 and tokens[1] in GIT_INSPECT:
         return "inspect"
-    bare = [token for token in tokens if not token.startswith("-")]
-    if any(token in VERIFY_TOKENS for token in bare):
+    if _is_verify_command(tokens, lowered):
         return "verify"
     return "change"
 
@@ -104,12 +136,19 @@ def infer_role(name: str, command: str, declared: str = "") -> ToolRole:
     if declared in {"inspect", "change", "verify", "other"}:
         return declared  # type: ignore[return-value]
     lowered_name = name.lower().strip()
+    if command:
+        command_role = infer_role_from_command(command)
+        if command_role == "change" and _is_mutating_command(command.lower(), _command_tokens(command.lower())):
+            return "change"
+        if lowered_name in INSPECT_NAMES:
+            return "inspect"
+        if lowered_name in CHANGE_NAMES:
+            return "change"
+        return command_role
     if lowered_name in INSPECT_NAMES:
         return "inspect"
     if lowered_name in CHANGE_NAMES:
         return "change"
-    if command:
-        return infer_role_from_command(command)
     if lowered_name in SHELL_NAMES:
         return "other"
     return "other"

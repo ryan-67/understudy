@@ -63,6 +63,14 @@ class RedactTests(unittest.TestCase):
         self.assertNotIn("s3cretPass", cleaned)
         self.assertEqual(leftover_secret_like(cleaned), [])
 
+    def test_leftover_detects_bearer_tokens(self) -> None:
+        raw = "Authorization: Bearer abcdefghijk"
+        hits = leftover_secret_like(raw)
+        self.assertTrue(any("abcdefghijk" in hit for hit in hits))
+        cleaned, _ = redact_text(raw)
+        self.assertNotIn("abcdefghijk", cleaned)
+        self.assertEqual(leftover_secret_like(cleaned), [])
+
 
 if __name__ == "__main__":
     unittest.main()

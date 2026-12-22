@@ -161,6 +161,10 @@ def leftover_secret_like(text: str) -> list[str]:
         user, password = match.group(2), match.group(3)
         if user != "[redacted-user]" or password != "[redacted-secret]":
             hits.append(match.group(0))
+    for match in BEARER_RE.finditer(text):
+        token = match.group(0).split(None, 1)[-1]
+        if token not in {"[redacted-token]", "[redacted-secret]"}:
+            hits.append(match.group(0))
     for match in ASSIGN_RE.finditer(text):
         value = match.group(3).strip("\"'")
         if value not in {"[redacted-secret]", "[redacted-token]"}:
