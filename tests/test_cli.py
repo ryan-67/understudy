@@ -1,4 +1,5 @@
 import io
+import json
 import tempfile
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
@@ -43,6 +44,39 @@ class CliTests(unittest.TestCase):
         self.assertIn("emails=", output)
         self.assertNotIn("ud_tok_7c1e9b4a2d88f013", output)
         self.assertNotIn("mira@examplecorp.com", output)
+
+    def test_missing_file_prints_short_error(self) -> None:
+        stderr = io.StringIO()
+        with redirect_stderr(stderr):
+            code = main(["distill", "/no/such/understudy-session.json"])
+        self.assertEqual(code, 1)
+        err = stderr.getvalue()
+        self.assertIn("file not found", err)
+        self.assertNotIn("Traceback", err)
+
+    def test_invalid_json_prints_short_error(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "bad.json"
+            path.write_text("{not json", encoding="utf-8")
+            stderr = io.StringIO()
+            with redirect_stderr(stderr):
+                code = main(["distill", str(path)])
+        self.assertEqual(code, 1)
+        err = stderr.getvalue()
+        self.assertIn("invalid JSON", err)
+        self.assertNotIn("Traceback", err)
+
+    def test_failed_session_is_refused(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "failed.json"
+            payload = json.loads(sample_path().read_text(encoding="utf-8"))
+            payload["outcome"] = "failed"
+            path.write_text(json.dumps(payload), encoding="utf-8")
+            stderr = io.StringIO()
+            with redirect_stderr(stderr):
+                code = main(["distill", str(path)])
+        self.assertEqual(code, 1)
+        self.assertIn("successful run", stderr.getvalue())
 
 
 if __name__ == "__main__":

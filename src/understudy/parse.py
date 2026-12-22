@@ -30,52 +30,80 @@ CHANGE_NAMES = {
     "delete",
     "move",
     "rename",
+}
+SHELL_NAMES = {
     "shell",
     "bash",
     "run",
     "exec",
+    "command",
+    "terminal",
 }
-VERIFY_HINTS = (
-    "test",
+INSPECT_VERBS = {
+    "ls",
+    "cat",
+    "head",
+    "tail",
+    "grep",
+    "rg",
+    "find",
+    "wc",
+    "stat",
+    "file",
+    "pwd",
+    "tree",
+    "less",
+    "more",
+    "diff",
+}
+GIT_INSPECT = {"status", "diff", "log", "show", "branch"}
+VERIFY_MARKERS = (
     "pytest",
+    "unittest",
     "dry-run",
     "dry_run",
     "--check",
-    "verify",
-    "health",
-    "status",
 )
-CHANGE_HINTS = (
-    " > ",
-    ">>",
-    " mv ",
-    " rm ",
-    "install",
-    "restart",
-    "apply",
-    "commit",
-    "send",
-    "write",
-)
+
+
+def _command_tokens(command: str) -> list[str]:
+    tokens = command.strip().split()
+    while tokens and tokens[0] in {"sudo", "env", "command"}:
+        tokens = tokens[1:]
+        while tokens and "=" in tokens[0] and not tokens[0].startswith("-"):
+            tokens = tokens[1:]
+    return tokens
+
+
+def infer_role_from_command(command: str) -> ToolRole:
+    lowered = command.lower()
+    if any(marker in lowered for marker in VERIFY_MARKERS):
+        return "verify"
+    tokens = _command_tokens(lowered)
+    if not tokens:
+        return "other"
+    verb = tokens[0]
+    if verb in INSPECT_VERBS:
+        return "inspect"
+    if verb == "git" and len(tokens) > 1 and tokens[1] in GIT_INSPECT:
+        return "inspect"
+    if verb in {"pytest"}:
+        return "verify"
+    return "change"
 
 
 def infer_role(name: str, command: str, declared: str = "") -> ToolRole:
     if declared in {"inspect", "change", "verify", "other"}:
         return declared  # type: ignore[return-value]
     lowered_name = name.lower().strip()
-    blob = f"{lowered_name} {command}".lower()
-    if any(hint in blob for hint in VERIFY_HINTS) and "restart" not in blob:
-        return "verify"
     if lowered_name in INSPECT_NAMES:
         return "inspect"
     if lowered_name in CHANGE_NAMES:
-        if any(hint in blob for hint in VERIFY_HINTS):
-            return "verify"
-        return "change"
-    if any(hint in blob for hint in CHANGE_HINTS):
         return "change"
     if command:
-        return "inspect"
+        return infer_role_from_command(command)
+    if lowered_name in SHELL_NAMES:
+        return "other"
     return "other"
 
 
@@ -94,7 +122,12 @@ def _as_bool(value: Any) -> bool | None:
 
 
 def _event_from_mapping(raw: dict[str, Any], index: int) -> Event:
-    kind = str(raw.get("type") or raw.get("kind") or raw.get("role") or "assistant").lower()
+    kind = str(raw.get("type") or raw.get("kind") or "").lower()
+    if not kind:
+        if raw.get("name") or raw.get("tool") or raw.get("command") or raw.get("cmd"):
+            kind = "tool"
+        else:
+            kind = "assistant"
     if kind in {"human", "prompt"}:
         kind = "user"
     if kind in {"ai", "model", "agent"}:
@@ -231,6 +264,12 @@ def session_from_transcript(text: str, source: str = "") -> Session:
     )
 
 
+def _jsonl_header(row: dict[str, Any]) -> bool:
+    event_keys = {"type", "kind", "name", "tool", "command", "cmd", "text", "content", "message"}
+    header_keys = {"title", "goal", "task", "workspace", "cwd", "outcome", "status", "events"}
+    return not event_keys.intersection(row) and bool(header_keys.intersection(row))
+
+
 def load_session(path: str | Path) -> Session:
     file_path = Path(path)
     text = file_path.read_text(encoding="utf-8")
@@ -243,6 +282,13 @@ def load_session(path: str | Path) -> Session:
             raise ValueError("JSON session must be an object or a list of events.")
         return session_from_mapping(data, source=str(file_path))
     if suffix == ".jsonl":
-        events = [json.loads(line) for line in text.splitlines() if line.strip()]
-        return session_from_mapping({"title": file_path.stem, "events": events}, source=str(file_path))
+        rows = [json.loads(line) for line in text.splitlines() if line.strip()]
+        if rows and isinstance(rows[0], dict) and _jsonl_header(rows[0]):
+            header = dict(rows[0])
+            rest = [row for row in rows[1:] if isinstance(row, dict)]
+            if "events" not in header:
+                header["events"] = rest
+            header.setdefault("title", file_path.stem)
+            return session_from_mapping(header, source=str(file_path))
+        return session_from_mapping({"title": file_path.stem, "events": rows}, source=str(file_path))
     return session_from_transcript(text, source=str(file_path))

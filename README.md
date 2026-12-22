@@ -68,6 +68,8 @@ understudy explain path/to/session.json
 understudy redact path/to/session.json
 ```
 
+The session outcome must be successful. Understudy exits with an error if the run failed or if no working cues survive. Shell commands are classified from the command text, so `tail` stays an inspection even when the tool name is `shell`.
+
 ### JSON session
 
 ```json
@@ -164,8 +166,8 @@ Redaction is pattern-based. Review a skill before you publish it.
 
 - Understudy reconstructs the recorded path. It does not re-run the task or invent missing steps.
 - It needs a structured session or a rehearsal transcript. A raw chat dump with no tool results will produce a thin skill.
-- Role inference is heuristic. Declare `inspect`, `change`, or `verify` when the tool name is ambiguous.
-- A session marked successful is trusted. If the last verification is missing, the skill says so.
+- Role inference is heuristic. Declare `inspect`, `change`, or `verify` when the command is ambiguous.
+- A session marked successful is trusted. If a verification step failed, the skill says so and does not treat that check as proof.
 - Pattern redaction can miss a secret that does not look like a secret, and it can over-redact a harmless string that does.
 
 ## Tests

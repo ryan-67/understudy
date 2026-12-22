@@ -200,7 +200,10 @@ def reconstruct(session: Session, redactions: RedactionReport | None = None) -> 
             reason = _short(event.error or event.output or item.reason)
             pitfalls.append(Pitfall(instruction=f"Do not rely on `{command}`.", reason=reason))
 
-    if not proof:
+    verify_events = [event for event in events if event.kind == "tool" and event.role == "verify"]
+    if verify_events and verify_events[-1].failed:
+        proof = ["A verification step failed. Re-run that check before trusting this skill."]
+    elif not proof:
         proof.append("The source session was marked successful. Re-run the verification cue before trusting the skill.")
 
     when = session.goal.strip() or session.title
