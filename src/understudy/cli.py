@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 from pathlib import Path
 
 from understudy import __version__
 from understudy.demo import SAMPLE_PRIVATE_STRINGS, run_demo, sample_path
 from understudy.parse import load_session
-from understudy.pipeline import distill_path, explain_path
+from understudy.pipeline import DistillError, distill_path, explain_path
 from understudy.redact import leftover_secret_like, redact_session, redact_text
 
 
@@ -47,10 +48,28 @@ def _write_or_print(text: str, output: str | None) -> None:
             sys.stdout.write("\n")
 
 
+def _fail(message: str) -> int:
+    print(f"understudy: {message}", file=sys.stderr)
+    return 1
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
 
+    try:
+        return _dispatch(args)
+    except FileNotFoundError as exc:
+        return _fail(f"file not found: {exc.filename or exc}")
+    except json.JSONDecodeError as exc:
+        return _fail(f"invalid JSON: {exc.msg} (line {exc.lineno})")
+    except DistillError as exc:
+        return _fail(str(exc))
+    except (OSError, ValueError, RuntimeError) as exc:
+        return _fail(str(exc))
+
+
+def _dispatch(args: argparse.Namespace) -> int:
     if args.command == "distill":
         sheet, markdown = distill_path(args.session)
         _write_or_print(markdown, args.output)
@@ -114,5 +133,4 @@ def main(argv: list[str] | None = None) -> int:
         sys.stdout.write(explain_path(args.session))
         return 0
 
-    parser.error("unknown command")
-    return 2
+    return _fail("unknown command")
