@@ -4,6 +4,14 @@ Understudy watches a finished agent session and writes the call sheet another ag
 
 A successful run is a performance. Some cues landed. Some were missed. The transcript still holds both, plus emails, tokens, and home-directory paths that belong off the reusable skill. Understudy reconstructs the path that actually worked, records the dead ends as warnings, and blacks out private strings before it writes `SKILL.md`.
 
+```mermaid
+flowchart LR
+  In["Finished session\n(JSON / JSONL / transcript)"] --> P["Parse events"]
+  P --> R["Redact secrets, emails,\nhome paths"]
+  R --> J["Judge cues\n(keep · drop · pitfall)"]
+  J --> Out["Reusable SKILL.md\n+ blackout report"]
+```
+
 No API key. No network. The demo is a bundled session.
 
 ## Why this exists
@@ -154,7 +162,7 @@ Understudy removes:
 
 - email addresses
 - bearer tokens, JWTs, and common provider-shaped tokens
-- assignments such as `DIGEST_TOKEN=...` and `SMTP_PASSWORD=...`
+- assignments such as `DIGEST_TOKEN=...`, `SMTP_PASSWORD=...`, and quoted values like `KEY="secret"`
 - passwords inside URLs
 - Unix and Windows home-directory paths
 
@@ -165,7 +173,7 @@ Redaction is pattern-based. Review a skill before you publish it.
 ## Limitations
 
 - Understudy reconstructs the recorded path. It does not re-run the task or invent missing steps.
-- It needs a structured session or a rehearsal transcript. A raw chat dump with no tool results will produce a thin skill.
+- It needs a structured session or a rehearsal transcript. A raw chat dump with no tool results is refused because no working cues survive.
 - Role inference is heuristic. Declare `inspect`, `change`, or `verify` when the command is ambiguous.
 - A session marked successful is trusted. If a verification step failed, the skill says so and does not treat that check as proof.
 - Pattern redaction can miss a secret that does not look like a secret, and it can over-redact a harmless string that does.
